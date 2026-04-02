@@ -9,7 +9,8 @@ import {
   DEFAULT_AGENT_DRAFTER_PROMPT,
   DEFAULT_MODEL_CONFIG,
   MODEL_TIERS,
-  MODEL_TIER_LABELS,
+  LLM_PROVIDERS,
+  getModelTierLabels,
   type EAConfig,
   type Config,
   type InboxDensity,
@@ -18,6 +19,7 @@ import {
   type ModelConfig,
   type ModelTier,
   type CliToolConfig,
+  type LLMProvider,
 } from "../../shared/types";
 import { useAppStore, type Account, type SettingsTab } from "../store";
 import { reconfigurePostHog, trackEvent } from "../services/posthog";
@@ -110,8 +112,10 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
   const [eaSaved, setEaSaved] = useState(false);
   const [eaError, setEaError] = useState<string | null>(null);
 
-  // Agent authentication state
+  // LLM provider & authentication state
+  const [llmProvider, setLlmProvider] = useState<LLMProvider>("anthropic");
   const [anthropicApiKey, setAnthropicApiKey] = useState("");
+  const [geminiApiKey, setGeminiApiKey] = useState("");
   const [isSavingApiKey, setIsSavingApiKey] = useState(false);
   const [apiKeySaved, setApiKeySaved] = useState(false);
   const [claudeCliAvailable, setClaudeCliAvailable] = useState(false);
@@ -223,7 +227,9 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
       setModelConfig({ ...DEFAULT_MODEL_CONFIG, ...generalConfig.modelConfig });
       setGithubToken(generalConfig.githubToken ?? "");
       setAllowPrereleaseUpdates(generalConfig.allowPrereleaseUpdates ?? false);
+      setLlmProvider(generalConfig.llmProvider ?? "anthropic");
       setAnthropicApiKey(generalConfig.anthropicApiKey ?? "");
+      setGeminiApiKey(generalConfig.geminiApiKey ?? "");
       const browser = generalConfig.agentBrowser;
       if (browser) {
         setBrowserEnabled(browser.enabled);
@@ -540,12 +546,22 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
     }
   };
 
-  // Agent authentication handlers
+  // LLM provider handlers
+  const handleProviderChange = async (provider: LLMProvider) => {
+    setLlmProvider(provider);
+    await window.api.settings.set({ llmProvider: provider });
+    queryClient.invalidateQueries({ queryKey: ["general-config"] });
+  };
+
   const handleSaveApiKey = async () => {
     setIsSavingApiKey(true);
     setApiKeySaved(false);
     try {
-      await window.api.settings.set({ anthropicApiKey: anthropicApiKey || undefined });
+      if (llmProvider === "gemini") {
+        await window.api.settings.set({ geminiApiKey: geminiApiKey || undefined });
+      } else {
+        await window.api.settings.set({ anthropicApiKey: anthropicApiKey || undefined });
+      }
       queryClient.invalidateQueries({ queryKey: ["general-config"] });
       setApiKeySaved(true);
       setTimeout(() => setApiKeySaved(false), 3000);
@@ -1132,7 +1148,7 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
                       >
                         {MODEL_TIERS.map((tier) => (
                           <option key={tier} value={tier}>
-                            {MODEL_TIER_LABELS[tier]}
+                            {getModelTierLabels(llmProvider)[tier]}
                           </option>
                         ))}
                       </select>
@@ -2400,10 +2416,38 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
                 Authentication
               </h4>
 
-              {/* Anthropic API Key */}
+              {/* LLM Provider Selection */}
               <div className="mb-6">
                 <h5 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Anthropic API Key
+                  LLM Provider
+                </h5>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
+                  Choose which AI provider to use for email analysis, drafts, and lookups.
+                </p>
+                <select
+                  value={llmProvider}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if ((LLM_PROVIDERS as readonly string[]).includes(val)) {
+                      handleProviderChange(val as LLMProvider);
+                    }
+                  }}
+                  className="px-3 py-2 text-sm border border-gray-300 dark:border-gray-500 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                >
+                  <option value="anthropic">Anthropic (Claude)</option>
+                  <option value="gemini">Google (Gemini)</option>
+                </select>
+                {llmProvider === "gemini" && (
+                  <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+                    Note: The agent sidebar requires Anthropic and is unavailable with Gemini.
+                  </p>
+                )}
+              </div>
+
+              {/* API Key — conditional on provider */}
+              <div className="mb-6">
+                <h5 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  {llmProvider === "gemini" ? "Google Gemini API Key" : "Anthropic API Key"}
                 </h5>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
                   Required for email analysis, draft generation, and sender lookup.
@@ -2411,9 +2455,13 @@ export function SettingsPanel({ onClose, initialTab }: SettingsPanelProps) {
                 <div className="flex gap-2">
                   <input
                     type="password"
-                    value={anthropicApiKey}
-                    onChange={(e) => setAnthropicApiKey(e.target.value)}
-                    placeholder="sk-ant-..."
+                    value={llmProvider === "gemini" ? geminiApiKey : anthropicApiKey}
+                    onChange={(e) =>
+                      llmProvider === "gemini"
+                        ? setGeminiApiKey(e.target.value)
+                        : setAnthropicApiKey(e.target.value)
+                    }
+                    placeholder={llmProvider === "gemini" ? "AI..." : "sk-ant-..."}
                     className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-400"
                   />
                   <button

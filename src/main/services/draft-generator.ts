@@ -1,4 +1,4 @@
-import { createMessage } from "./anthropic-service";
+import { createMessage } from "./llm-service";
 import type { GmailClient } from "./gmail-client";
 import { CalendaringAgent } from "./calendaring-agent";
 import { getEnrichmentBySender } from "../extensions/enrichment-store";
@@ -107,7 +107,7 @@ Do NOT propose specific times yourself - defer to the assistant.`;
     const response = await createMessage(
       {
         model: this.model,
-        max_tokens: 1024,
+        maxTokens: 1024,
         messages: [
           {
             role: "user",
@@ -134,13 +134,8 @@ ${email.body}`,
       { caller: "draft-generator", emailId: email.id },
     );
 
-    const textBlock = response.content.find((block) => block.type === "text");
-    if (!textBlock || textBlock.type !== "text") {
-      throw new Error("No text response from Claude");
-    }
-
     return {
-      body: textBlock.text.trim(),
+      body: response.text.trim(),
       cc: cc.length > 0 ? cc : undefined,
       calendaringResult,
     };
@@ -176,7 +171,7 @@ ${profile.summary}
     const response = await createMessage(
       {
         model: this.model,
-        max_tokens: 1024,
+        maxTokens: 1024,
         messages: [
           {
             role: "user",
@@ -237,7 +232,7 @@ ${profile.summary}
     const response = await createMessage(
       {
         model: this.model,
-        max_tokens: 1024,
+        maxTokens: 1024,
         messages: [
           {
             role: "user",

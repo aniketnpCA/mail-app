@@ -18,7 +18,13 @@ import {
 } from "../../shared/types";
 import { resetAnalyzer } from "./analysis.ipc";
 import { resetArchiveReadyAnalyzer } from "./archive-ready.ipc";
-import { resetClient, getUsageStats, getCallHistory } from "../services/anthropic-service";
+import {
+  resetClient,
+  getUsageStats,
+  getCallHistory,
+  setActiveProvider,
+  validateApiKey,
+} from "../services/llm-service";
 import { prefetchService } from "../services/prefetch-service";
 import { agentCoordinator } from "../agents/agent-coordinator";
 import {
@@ -122,50 +128,39 @@ export function getModelConfig(): ModelConfig {
   return { ...DEFAULT_MODEL_CONFIG, ...config.modelConfig };
 }
 
-/** Resolve the concrete model ID for a given feature. */
+/** Resolve the concrete model ID for a given feature, using the active provider. */
 export function getModelIdForFeature(feature: keyof ModelConfig): string {
   const mc = getModelConfig();
-  return resolveModelId(mc[feature]);
+  const config = getConfig();
+  return resolveModelId(mc[feature], config.llmProvider);
 }
 
 export function registerSettingsIpc(): void {
-  // Validate an Anthropic API key with a minimal API call
+  // Validate an API key for the specified provider
   ipcMain.handle(
     "settings:validate-api-key",
-    async (_, { apiKey }: { apiKey: string }): Promise<IpcResponse<void>> => {
+    async (
+      _,
+      { apiKey, provider }: { apiKey: string; provider?: string },
+    ): Promise<IpcResponse<void>> => {
       try {
-        const Anthropic = (await import("@anthropic-ai/sdk")).default;
+        const resolvedProvider = provider === "gemini" ? "gemini" : "anthropic";
 
         // Resolve model with fallback so config errors don't block validation
         let model: string;
         try {
           model = getModelIdForFeature("senderLookup");
         } catch {
-          model = "claude-haiku-4-5-20251001";
+          model =
+            resolvedProvider === "gemini" ? "gemini-2.0-flash-lite" : "claude-haiku-4-5-20251001";
         }
 
-        const client = new Anthropic({ apiKey, timeout: 10_000 });
-        await client.messages.create({
-          model,
-          max_tokens: 1,
-          messages: [{ role: "user", content: "hi" }],
-        });
-        return { success: true, data: undefined };
-      } catch (error) {
-        // Need Anthropic class for instanceof checks — safe to re-import (module cache)
-        const Anthropic = (await import("@anthropic-ai/sdk")).default;
-        if (error instanceof Anthropic.AuthenticationError) {
-          return { success: false, error: "Invalid API key. Please check and try again." };
-        }
-        // Rate limiting, overload (529), and permission denied (403) all happen after
-        // auth succeeds — the key is valid even if this specific request was rejected
-        if (
-          error instanceof Anthropic.RateLimitError ||
-          error instanceof Anthropic.PermissionDeniedError ||
-          (error instanceof Anthropic.APIError && error.status === 529)
-        ) {
+        const result = await validateApiKey(resolvedProvider, apiKey, model);
+        if (result.valid) {
           return { success: true, data: undefined };
         }
+        return { success: false, error: result.error ?? "Invalid API key" };
+      } catch (error) {
         const msg = error instanceof Error ? error.message : "Unknown error";
         return { success: false, error: `API key validation failed: ${msg}` };
       }
@@ -216,6 +211,20 @@ export function registerSettingsIpc(): void {
         agentCoordinator.updateConfig({
           anthropicApiKey: newConfig.anthropicApiKey || undefined,
         });
+      }
+
+      // If geminiApiKey changed, propagate to process.env
+      if ("geminiApiKey" in config) {
+        if (newConfig.geminiApiKey) {
+          process.env.GEMINI_API_KEY = newConfig.geminiApiKey;
+        } else {
+          delete process.env.GEMINI_API_KEY;
+        }
+      }
+
+      // If llmProvider changed, update the active provider
+      if ("llmProvider" in config && newConfig.llmProvider) {
+        setActiveProvider(newConfig.llmProvider);
       }
 
       // Propagate agent browser config changes
@@ -270,9 +279,14 @@ export function registerSettingsIpc(): void {
         });
       }
 
-      // Reset cached analyzer/service instances when model config or API key changes,
-      // since they hold Anthropic client instances that capture the key at construction.
-      if ("modelConfig" in config || "anthropicApiKey" in config) {
+      // Reset cached analyzer/service instances when model config, API key, or provider changes,
+      // since they may hold client instances that capture the key at construction.
+      if (
+        "modelConfig" in config ||
+        "anthropicApiKey" in config ||
+        "geminiApiKey" in config ||
+        "llmProvider" in config
+      ) {
         resetClient();
         resetAnalyzer();
         resetArchiveReadyAnalyzer();

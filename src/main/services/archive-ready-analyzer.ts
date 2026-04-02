@@ -1,4 +1,4 @@
-import { createMessage } from "./anthropic-service";
+import { createMessage } from "./llm-service";
 import { stripJsonFences } from "../../shared/strip-json-fences";
 import {
   ARCHIVE_READY_JSON_FORMAT,
@@ -35,14 +35,9 @@ export class ArchiveReadyAnalyzer {
     const response = await createMessage(
       {
         model: this.model,
-        max_tokens: 256,
-        system: [
-          {
-            type: "text",
-            text: systemPrompt,
-            cache_control: { type: "ephemeral" },
-          },
-        ],
+        maxTokens: 256,
+        system: systemPrompt,
+        enablePromptCaching: true,
         messages: [
           {
             role: "user",
@@ -54,21 +49,15 @@ export class ArchiveReadyAnalyzer {
     );
 
     // Log cache performance
-    const usage = response.usage as unknown as Record<string, number>;
     log.info(
-      `[ArchiveReady] Usage: input=${usage.input_tokens}, output=${usage.output_tokens}, cache_read=${usage.cache_read_input_tokens || 0}, cache_create=${usage.cache_creation_input_tokens || 0}`,
+      `[ArchiveReady] Usage: input=${response.usage.inputTokens}, output=${response.usage.outputTokens}, cache_read=${response.usage.cacheReadTokens}, cache_create=${response.usage.cacheCreateTokens}`,
     );
 
-    const textBlock = response.content.find((block) => block.type === "text");
-    if (!textBlock || textBlock.type !== "text") {
-      throw new Error("No text response from Claude");
-    }
-
     try {
-      const parsed = JSON.parse(stripJsonFences(textBlock.text));
+      const parsed = JSON.parse(stripJsonFences(response.text));
       return ArchiveReadyResultSchema.parse(parsed);
     } catch (_error) {
-      log.error({ responseText: textBlock.text }, "Failed to parse archive-ready response");
+      log.error({ responseText: response.text }, "Failed to parse archive-ready response");
       return {
         archive_ready: false,
         reason: "Failed to parse analysis - keeping in inbox for safety",

@@ -1,6 +1,6 @@
 import { ipcMain } from "electron";
 import { randomUUID } from "crypto";
-import { createMessage } from "../services/anthropic-service";
+import { createMessage } from "../services/llm-service";
 import {
   saveMemory,
   getMemory,
@@ -189,7 +189,7 @@ export function registerMemoryIpc(): void {
         const response = await createMessage(
           {
             model: "claude-haiku-4-5-20251001", // simple JSON classification — always haiku, independent of user model config
-            max_tokens: 256,
+            maxTokens: 256,
             messages: [
               {
                 role: "user",
@@ -211,7 +211,7 @@ Respond in JSON only: {"scope":"...","scopeValue":"...","content":"..."}`,
           { caller: "memory-classify" },
         );
 
-        const text = response.content[0]?.type === "text" ? response.content[0].text : "";
+        const text = response.text;
         // Extract JSON object — find the first { and match to its closing }
         const jsonStart = text.indexOf("{");
         if (jsonStart === -1) {

@@ -1,5 +1,5 @@
 import { ipcMain } from "electron";
-import { createMessage } from "../services/anthropic-service";
+import { createMessage } from "../services/llm-service";
 import {
   getEmail,
   deleteDraft,
@@ -119,7 +119,7 @@ export function registerDraftsIpc(): void {
         const response = await createMessage(
           {
             model: getModelIdForFeature("refinement"),
-            max_tokens: 1024,
+            maxTokens: 1024,
             messages: [
               {
                 role: "user",
@@ -149,12 +149,7 @@ FORMATTING: Write plain text paragraphs separated by blank lines. Do NOT use HTM
           { caller: "drafts-refine", emailId, accountId: email.accountId },
         );
 
-        const textBlock = response.content.find((block) => block.type === "text");
-        if (!textBlock || textBlock.type !== "text") {
-          throw new Error("No text response from Claude");
-        }
-
-        const refinedDraft = textBlock.text.trim();
+        const refinedDraft = response.text.trim();
 
         // Save refined draft and sync to Gmail
         saveDraftAndSync(emailId, refinedDraft, "edited");

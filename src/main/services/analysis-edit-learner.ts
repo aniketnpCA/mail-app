@@ -16,7 +16,7 @@
  * Analysis memories are injected into the analysis prompt (not the draft prompt).
  */
 import { randomUUID } from "crypto";
-import { createMessage } from "./anthropic-service";
+import { createMessage } from "./llm-service";
 import {
   getDraftMemories,
   saveDraftMemory,
@@ -295,7 +295,7 @@ async function analyzeOverride(override: AnalysisOverride): Promise<AnalysisObse
   const response = await createMessage(
     {
       model: "claude-sonnet-4-20250514",
-      max_tokens: 2048,
+      maxTokens: 2048,
       messages: [
         {
           role: "user",
@@ -344,7 +344,7 @@ Respond with ONLY the JSON array.`,
     },
   );
 
-  const textBlock = response.content.find((b) => b.type === "text");
+  const textBlock = { text: response.text };
   const text = textBlock?.type === "text" ? textBlock.text : "";
 
   const parsed = parseJsonArray<{
@@ -391,7 +391,7 @@ async function matchAnalysisDraftMemories(
   const response = await createMessage(
     {
       model: "claude-sonnet-4-5-20250929",
-      max_tokens: 1024,
+      maxTokens: 1024,
       messages: [
         {
           role: "user",
@@ -411,7 +411,7 @@ Respond with ONLY a JSON array: [{"observationIndex": 0, "matchedDraftMemoryId":
     { caller: "analysis-edit-learner-match" },
   );
 
-  const text = response.content[0]?.type === "text" ? response.content[0].text : "";
+  const text = response.text;
   const parsed = parseJsonArray<{
     observationIndex: number;
     matchedDraftMemoryId: string | null;
@@ -447,7 +447,7 @@ async function classifyScope(
   const response = await createMessage(
     {
       model: "claude-haiku-4-5-20251001",
-      max_tokens: 256,
+      maxTokens: 256,
       messages: [
         {
           role: "user",
@@ -473,7 +473,7 @@ For global: scopeValue = null`,
     { caller: "analysis-edit-learner-classify-scope" },
   );
 
-  const text = response.content[0]?.type === "text" ? response.content[0].text : "";
+  const text = response.text;
   try {
     const jsonStart = text.indexOf("{");
     const jsonEnd = text.lastIndexOf("}");

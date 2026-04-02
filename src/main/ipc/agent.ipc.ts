@@ -2,7 +2,7 @@ import { ipcMain } from "electron";
 import { execFile, execFileSync } from "child_process";
 import { agentCoordinator } from "../agents/agent-coordinator";
 import { authenticateProvider } from "../agents/private-providers-main";
-import { getModelIdForFeature } from "./settings.ipc";
+import { getModelIdForFeature, getConfig } from "./settings.ipc";
 import { getAgentTrace } from "../db";
 import type { AgentContext } from "../agents/types";
 import type { ScopedAgentEvent } from "../agents/types";
@@ -45,6 +45,16 @@ export function registerAgentIpc(): void {
       },
     ): Promise<IpcResponse<{ taskId: string }>> => {
       try {
+        // Agents require the Anthropic provider (Claude Agent SDK)
+        const config = getConfig();
+        if (config.llmProvider === "gemini") {
+          return {
+            success: false,
+            error:
+              "Agents are only available with the Anthropic provider. Switch to Anthropic in Settings to use agents.",
+          };
+        }
+
         // Interactive agent tasks use the agentChat model (defaults to opus)
         const modelOverride = getModelIdForFeature("agentChat");
         await agentCoordinator.runAgent(taskId, providerIds, prompt, context, modelOverride);

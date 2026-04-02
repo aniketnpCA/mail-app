@@ -1,4 +1,4 @@
-import { createMessage } from "../../../main/services/anthropic-service";
+import { createMessage } from "../../../main/services/llm-service";
 import type {
   ExtensionContext,
   EnrichmentProvider,
@@ -246,14 +246,8 @@ export function createWebSearchProvider(
         const response = await createMessage(
           {
             model: getModelId(),
-            max_tokens: 200, // Responses are ~100 tokens
-            tools: [
-              {
-                type: "web_search_20250305",
-                name: "web_search",
-                max_uses: 1, // 1 search is usually enough
-              },
-            ],
+            maxTokens: 200, // Responses are ~100 tokens
+            webSearch: { maxUses: 1 }, // 1 search is usually enough
             messages: [
               {
                 role: "user",
@@ -287,14 +281,9 @@ If you can't find specific information, return:
         );
 
         // Extract the text response
-        let jsonText = "";
-        for (const block of response.content) {
-          if (block.type === "text") {
-            jsonText += block.text;
-          }
-        }
+        const jsonText = response.text;
 
-        // Parse the JSON response - handle various formats Claude might return
+        // Parse the JSON response - handle various formats the LLM might return
         const profileData = parseProfileResponse(jsonText, senderName, context);
 
         const profile: SenderProfileData = {

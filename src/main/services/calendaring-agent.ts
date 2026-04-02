@@ -1,4 +1,4 @@
-import { createMessage } from "./anthropic-service";
+import { createMessage } from "./llm-service";
 import { stripJsonFences } from "../../shared/strip-json-fences";
 import {
   DEFAULT_CALENDARING_PROMPT,
@@ -24,7 +24,7 @@ export class CalendaringAgent {
     const response = await createMessage(
       {
         model: this.model,
-        max_tokens: 512,
+        maxTokens: 512,
         messages: [
           {
             role: "user",
@@ -45,21 +45,15 @@ ${email.body}`,
       { caller: "calendaring-agent", emailId: email.id },
     );
 
-    const textBlock = response.content.find((block) => block.type === "text");
-    if (!textBlock || textBlock.type !== "text") {
-      throw new Error("No text response from Claude");
-    }
-
     try {
-      const parsed = JSON.parse(stripJsonFences(textBlock.text));
+      const parsed = JSON.parse(stripJsonFences(response.text));
       return {
         hasSchedulingContext: Boolean(parsed.hasSchedulingContext),
         action: parsed.action || "none",
         reason: parsed.reason || "",
       };
     } catch {
-      // If JSON parsing fails, return a default
-      log.error({ err: textBlock.text }, "Failed to parse calendaring response");
+      log.error({ err: response.text }, "Failed to parse calendaring response");
       return {
         hasSchedulingContext: false,
         action: "none",

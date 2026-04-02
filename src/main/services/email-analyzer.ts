@@ -1,4 +1,4 @@
-import { createMessage } from "./anthropic-service";
+import { createMessage } from "./llm-service";
 import {
   AnalysisResultSchema,
   ANALYSIS_JSON_FORMAT,
@@ -166,18 +166,13 @@ export class EmailAnalyzer {
       analysisMemoryContext = buildCtx(senderEmail, accountId);
     }
 
-    // Prompt caching enabled via cache_control (requires 1024+ tokens in system)
+    // Prompt caching enabled via enablePromptCaching (Anthropic uses cache_control; other providers ignore)
     const response = await createMessage(
       {
         model: this.model,
-        max_tokens: 256,
-        system: [
-          {
-            type: "text",
-            text: systemPrompt,
-            cache_control: { type: "ephemeral" },
-          },
-        ],
+        maxTokens: 256,
+        system: systemPrompt,
+        enablePromptCaching: true,
         messages: [
           {
             role: "user",
@@ -194,21 +189,15 @@ ${emailContent}${analysisMemoryContext}`,
     );
 
     // Log cache performance
-    const usage = response.usage as unknown as Record<string, number>;
     log.info(
-      `[Analyzer] Usage: input=${usage.input_tokens}, output=${usage.output_tokens}, cache_read=${usage.cache_read_input_tokens || 0}, cache_create=${usage.cache_creation_input_tokens || 0}`,
+      `[Analyzer] Usage: input=${response.usage.inputTokens}, output=${response.usage.outputTokens}, cache_read=${response.usage.cacheReadTokens}, cache_create=${response.usage.cacheCreateTokens}`,
     );
 
-    const textBlock = response.content.find((block) => block.type === "text");
-    if (!textBlock || textBlock.type !== "text") {
-      throw new Error("No text response from Claude");
-    }
-
     try {
-      const parsed = JSON.parse(stripJsonFences(textBlock.text));
+      const parsed = JSON.parse(stripJsonFences(response.text));
       return AnalysisResultSchema.parse(parsed);
     } catch (_error) {
-      log.error({ err: textBlock.text }, "Failed to parse analysis response");
+      log.error({ err: response.text }, "Failed to parse analysis response");
       // Default to not needing reply if parsing fails
       return {
         needs_reply: false,

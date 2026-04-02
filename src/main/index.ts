@@ -292,16 +292,23 @@ ipcMain.handle("default-mail-app:get-pending", () => {
 // Initialize database on startup
 const _db = initDatabase();
 
-// Wire up AnthropicService cost tracking
-import { setAnthropicServiceDb } from "./services/anthropic-service";
-setAnthropicServiceDb(_db);
+// Wire up LLM service cost tracking
+import { setLLMServiceDb, setActiveProvider } from "./services/llm-service";
+setLLMServiceDb(_db);
 
-// If no ANTHROPIC_API_KEY in env (e.g. packaged app with no .env), read from stored config
-// so that services using `new Anthropic()` pick it up automatically.
+// If no API keys in env (e.g. packaged app with no .env), read from stored config
+// so that SDK clients pick them up automatically.
 {
   const config = getConfig();
   if (!process.env.ANTHROPIC_API_KEY && config.anthropicApiKey) {
     process.env.ANTHROPIC_API_KEY = config.anthropicApiKey;
+  }
+  if (!process.env.GEMINI_API_KEY && config.geminiApiKey) {
+    process.env.GEMINI_API_KEY = config.geminiApiKey;
+  }
+  // Set the active LLM provider from config
+  if (config.llmProvider) {
+    setActiveProvider(config.llmProvider);
   }
 }
 

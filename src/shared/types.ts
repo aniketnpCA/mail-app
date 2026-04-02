@@ -306,6 +306,11 @@ export const CliToolConfigSchema = z.object({
 });
 export type CliToolConfig = z.infer<typeof CliToolConfigSchema>;
 
+// LLM provider selection
+export const LLM_PROVIDERS = ["anthropic", "gemini"] as const;
+export const LLMProviderSchema = z.enum(LLM_PROVIDERS);
+export type LLMProvider = z.infer<typeof LLMProviderSchema>;
+
 // AI model tiers — user-facing names mapped to specific model IDs
 export const MODEL_TIERS = ["haiku", "sonnet", "opus"] as const;
 export const ModelTierSchema = z.enum(["haiku", "sonnet", "opus"]);
@@ -321,12 +326,30 @@ export const MODEL_TIER_IDS: Record<ModelTier, string> = {
   opus: "claude-opus-4-6",
 };
 
-// Display labels for the UI
+// Gemini model tier mapping
+export const GEMINI_MODEL_TIER_IDS: Record<ModelTier, string> = {
+  haiku: "gemini-2.0-flash-lite",
+  sonnet: "gemini-2.5-flash",
+  opus: "gemini-2.5-pro",
+};
+
+// Display labels for the UI — per-provider
 export const MODEL_TIER_LABELS: Record<ModelTier, string> = {
   haiku: "Haiku (fast, lightweight)",
   sonnet: "Sonnet (balanced)",
   opus: "Opus (most capable)",
 };
+
+export const GEMINI_MODEL_TIER_LABELS: Record<ModelTier, string> = {
+  haiku: "Flash Lite (fast, lightweight)",
+  sonnet: "Flash (balanced)",
+  opus: "Pro (most capable)",
+};
+
+/** Get model tier labels for the given provider. */
+export function getModelTierLabels(provider: LLMProvider = "anthropic"): Record<ModelTier, string> {
+  return provider === "gemini" ? GEMINI_MODEL_TIER_LABELS : MODEL_TIER_LABELS;
+}
 
 // Per-feature model configuration
 export const ModelConfigSchema = z.object({
@@ -354,8 +377,8 @@ export const DEFAULT_MODEL_CONFIG: ModelConfig = {
 };
 
 /** Resolve a model tier to its concrete model ID string. */
-export function resolveModelId(tier: ModelTier): string {
-  return MODEL_TIER_IDS[tier];
+export function resolveModelId(tier: ModelTier, provider: LLMProvider = "anthropic"): string {
+  return provider === "gemini" ? GEMINI_MODEL_TIER_IDS[tier] : MODEL_TIER_IDS[tier];
 }
 
 // Config schema
@@ -366,7 +389,9 @@ export const ConfigSchema = z.object({
   model: z.string().default("claude-sonnet-4-20250514"),
   modelConfig: ModelConfigSchema.optional(),
   dryRun: z.boolean().default(false),
+  llmProvider: LLMProviderSchema.default("anthropic"),
   anthropicApiKey: z.string().optional(),
+  geminiApiKey: z.string().optional(),
   analysisPrompt: z.string().default(DEFAULT_ANALYSIS_PROMPT),
   draftPrompt: z.string().default(DEFAULT_DRAFT_PROMPT),
   ea: EAConfigSchema.optional(),
